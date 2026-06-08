@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+====================================================================
+Project: Interactive Learning - Scalars, Vectors, and Tensors
+Description: แอปพลิเคชันเว็บ 3 มิติแบบอินเทอร์แอกทีฟสำหรับสอนและจำลองภาพ
+             โครงสร้างทางคณิตศาสตร์และฟิสิกส์พื้นฐาน ได้แก่:
+             - สเกลาร์ (Scalar / Rank-0 Tensor)
+             - เวกเตอร์ (Vector / Rank-1 Tensor)
+             - เทนเซอร์ (Tensor / Rank-2 Tensor)
+             - เทนเซอร์อันดับสูง (Higher-Rank Tensors) (ส่วนอธิบายเพิ่มเติม)
+Technologies: HTML5, Tailwind CSS (สำหรับ UI), Three.js (สำหรับ 3D)
+Features: 
+  - เรนเดอร์ 3 มิติแบบเรียลไทม์ และโต้ตอบด้วยเมาส์/ระบบสัมผัส
+  - ระบบเปลี่ยนภาษา (EN/TH) ทันทีโดยไม่ต้องรีโหลดหน้า
+  - คำนวณการแปลงเมทริกซ์ (Matrix Transformation) กับวัตถุ 3 มิติโดยตรง
+Author: gemini
+====================================================================
+-->
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scalars, Vectors, and Tensors | Interactive Learning</title>
+    
+    <!-- นำเข้า Tailwind CSS สำหรับจัดการ Layout และสไตล์อย่างรวดเร็ว -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- นำเข้าไลบรารี Three.js และส่วนเสริมสำหรับการควบคุมและแสดงข้อความ 2D ซ้อนบน 3D -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/renderers/CSS2DRenderer.js"></script>
+    
+    <!-- นำเข้าฟอนต์ Prompt จาก Google Fonts เพื่อความสวยงามในการแสดงภาษาไทย -->
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* สไตล์พื้นฐานของเว็บไซต์ */
+        body {
+            font-family: 'Prompt', sans-serif;
+            background-color: #0f172a; /* โทนสีมืดเพื่อเน้นภาพ 3 มิติ */
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+        
+        /* สไตล์ของกรอบสำหรับแสดงผล Three.js */
+        .canvas-container {
+            width: 100%;
+            height: 400px;
+            border-radius: 0.75rem;
+            overflow: hidden;
+            background: #1e293b;
+            position: relative;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+            border: 1px solid #334155;
+            cursor: grab;
+        }
+        .canvas-container:active { cursor: grabbing; }
+        
+        /* สไตล์ของข้อความแนะนำที่มุมซ้ายบนของ Canvas */
+        .canvas-overlay {
+            position: absolute;
+            top: 10px; left: 10px;
+            background: rgba(15, 23, 42, 0.7);
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 0.8rem;
+            pointer-events: none; /* เพื่อไม่ให้บังการคลิกเมาส์ */
+            color: #cbd5e1;
+            z-index: 10;
+        }
+        
+        input[type=range] { accent-color: #3b82f6; }
+        
+        /* สไตล์แผงกระจก (Glassmorphism) สำหรับ UI วิดเจ็ต */
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        /* --- สไตล์สำหรับปุ่มสลับภาษา --- */
+        .lang-toggle-bg { background-color: #f1f5f9; }
+        .lang-btn { transition: all 0.2s ease-in-out; }
+        .lang-active {
+            background-color: #ffffff;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .text-en-active { color: #475569; }
+        .text-th-active { color: #f97316; }
+        .text-inactive { color: #94a3b8; }
+
+        /* --- สไตล์สำหรับ Label ในโลก 3 มิติ (CSS2D) --- */
+        .axis-label {
+            font-family: sans-serif;
+            font-weight: bold;
+            font-size: 14px;
+            text-shadow: 1px 1px 2px black, -1px -1px 2px black;
+            pointer-events: none;
+        }
+        .value-label {
+            color: #fbbf24;
+            background: rgba(15, 23, 42, 0.85);
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-family: monospace;
+            font-weight: bold;
+            border: 1px solid #475569;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+        
+        /* สไตล์ของแถบเลื่อน (Slider) แบบบาง สำหรับจัดกลุ่ม Tensor Matrix ให้ดูสวยงาม */
+        .thin-slider::-webkit-slider-thumb {
+            width: 12px; height: 12px;
+        }
+        
+        /* วาดวงเล็บ (Brackets) คลุม UI เพื่อให้ดูเหมือนเมทริกซ์ทางคณิตศาสตร์ [ ] */
+        .matrix-container {
+            position: relative;
+            padding: 10px 20px;
+            margin: 10px 0;
+        }
+        .matrix-container::before, .matrix-container::after {
+            content: "";
+            position: absolute;
+            top: 0; bottom: 0;
+            width: 10px;
+            border: 2px solid #64748b;
+        }
+        .matrix-container::before {
+            left: 0;
+            border-right: none; /* วงเล็บเปิด [ */
+            border-radius: 4px 0 0 4px;
+        }
+        .matrix-container::after {
+            right: 0;
+            border-left: none; /* วงเล็บปิด ] */
+            border-radius: 0 4px 4px 0;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- แถบนำทางด้านบน (Header / Navbar) -->
+    <header class="fixed w-full top-0 z-50 glass-panel border-b border-slate-700">
+        <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+            <h1 class="text-xl md:text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-teal-400" data-i18n="appTitle">
+                Math & Physics: Structure of Quantities
+            </h1>
+            
+            <div class="flex items-center space-x-6">
+                <!-- ปุ่มสลับภาษา EN/TH -->
+                <div class="lang-toggle-bg p-1 rounded-xl flex items-center cursor-pointer shadow-inner">
+                    <button id="btn-en" onclick="setLanguage('en')" class="lang-btn px-4 py-1.5 rounded-lg text-sm font-bold lang-active text-en-active">EN</button>
+                    <button id="btn-th" onclick="setLanguage('th')" class="lang-btn px-4 py-1.5 rounded-lg text-sm font-bold text-inactive">TH</button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- เนื้อหาหลัก (Main Content) -->
+    <main class="pt-28 pb-12 max-w-6xl mx-auto px-4 space-y-24">
+        
+        <!-- ส่วนบทนำ (Introduction) -->
+        <section class="text-center space-y-6 py-12">
+            <h2 class="text-4xl md:text-5xl font-bold" data-i18n="introHeading">Scalars, Vectors, and Tensors</h2>
+            <p class="text-lg text-slate-300 max-w-3xl mx-auto leading-relaxed" data-i18n="introDesc">
+                In science, we use different "types of numbers" to describe the world. They are actually part of the same family, just evolving from the simplest form to handle more complex situations.
+            </p>
+            <div class="flex flex-wrap justify-center gap-4 mt-8">
+                <span class="px-4 py-2 bg-blue-900/50 text-blue-300 rounded-full border border-blue-700 text-sm shadow-lg shadow-blue-900/20" data-i18n="rank0">Rank 0 = Scalar</span>
+                <span class="px-4 py-2 bg-teal-900/50 text-teal-300 rounded-full border border-teal-700 text-sm shadow-lg shadow-teal-900/20" data-i18n="rank1">Rank 1 = Vector</span>
+                <span class="px-4 py-2 bg-purple-900/50 text-purple-300 rounded-full border border-purple-700 text-sm shadow-lg shadow-purple-900/20" data-i18n="rank2">Rank 2 = Tensor</span>
+            </div>
+        </section>
+
+        <!-- ส่วนที่ 1: สเกลาร์ (Scalar) -->
+        <section id="scalar" class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+            <div class="space-y-6 order-2 lg:order-1">
+                <div class="inline-block px-3 py-1 bg-blue-500/20 text-blue-400 rounded-lg font-semibold text-sm">Rank 0 Tensor</div>
+                <h3 class="text-3xl font-bold" data-i18n="scalarTitle">Scalar: Just an Amount</h3>
+                <p class="text-slate-300 leading-relaxed text-lg" data-i18n="scalarDef">
+                    A <strong>Scalar</strong> is the simplest way to measure things. It only tells you <em>"How much" (Magnitude)</em>. You don't need to ask "Which way?", because direction doesn't make sense for these things.
+                </p>
+                
+                <div class="bg-blue-900/20 p-5 rounded-xl border border-blue-800/50">
+                    <h4 class="text-blue-400 font-semibold mb-3 flex items-center">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                        <span data-i18n="realWorldApp">Real-world Applications</span>
+                    </h4>
+                    <ul class="space-y-2 text-slate-300 text-sm list-disc list-inside" data-i18n="scalarApps">
+                        <li><strong>Money:</strong> Your bank balance is $500. It doesn't have a direction.</li>
+                        <li><strong>Temperature:</strong> Checking if you have a fever (38°C).</li>
+                        <li><strong>Mass/Storage:</strong> Your phone's capacity (256 GB) or a 10kg weight.</li>
+                    </ul>
+                </div>
+                
+                <div class="glass-panel p-6 rounded-xl">
+                    <h4 class="font-semibold mb-4 text-slate-200" data-i18n="scalarSimTitle">Experiment: Adjust the Amount</h4>
+                    <label class="block text-sm text-slate-400 mb-2">
+                        <span data-i18n="scalarSimLabel">Radius (r) / Magnitude:</span> 
+                        <span id="scalar-val" class="text-blue-400 font-bold font-mono text-lg ml-2">1.00</span>
+                    </label>
+                    <input type="range" id="scalar-slider" min="0.5" max="3" step="0.05" value="1" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                </div>
+            </div>
+            <div class="order-1 lg:order-2">
+                <div id="canvas-scalar" class="canvas-container relative">
+                    <div class="canvas-overlay" data-i18n="overlay3d">Rotate 3D with Mouse/Touch</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- เส้นคั่นเนื้อหา -->
+        <hr class="border-slate-800">
+
+        <!-- ส่วนที่ 2: เวกเตอร์ (Vector) -->
+        <section id="vector" class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+            <div class="order-1">
+                <div id="canvas-vector" class="canvas-container relative">
+                    <div class="canvas-overlay" data-i18n="overlayVector">Rotate 3D to see arrow direction</div>
+                </div>
+            </div>
+            <div class="space-y-6 order-2">
+                <div class="inline-block px-3 py-1 bg-teal-500/20 text-teal-400 rounded-lg font-semibold text-sm">Rank 1 Tensor</div>
+                <h3 class="text-3xl font-bold" data-i18n="vectorTitle">Vector: Amount + Direction</h3>
+                <p class="text-slate-300 leading-relaxed text-lg" data-i18n="vectorDef">
+                    A <strong>Vector</strong> upgrades the scalar by adding a <em>"Direction"</em> to the <em>"Magnitude"</em>. To pinpoint something in our 3D world, we need 3 coordinates (X, Y, and Z). It's usually drawn as an arrow.
+                </p>
+
+                <div class="bg-teal-900/20 p-5 rounded-xl border border-teal-800/50">
+                    <h4 class="text-teal-400 font-semibold mb-3 flex items-center">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                        <span data-i18n="realWorldApp">Real-world Applications</span>
+                    </h4>
+                    <ul class="space-y-2 text-slate-300 text-sm list-disc list-inside" data-i18n="vectorApps">
+                        <li><strong>GPS Navigation:</strong> "Drive 50 km/h (Magnitude) towards the North (Direction)".</li>
+                        <li><strong>Aviation & Forces:</strong> Wind speed blowing against a plane at a specific angle.</li>
+                        <li><strong>Physics Engine:</strong> The exact angle and velocity vector you throw a ball in a game.</li>
+                    </ul>
+                </div>
+
+                <div class="glass-panel p-6 rounded-xl space-y-4">
+                    <h4 class="font-semibold mb-2 text-slate-200" data-i18n="vectorSimTitle">Adjust Vector Components</h4>
+                    <div class="space-y-3">
+                        <div>
+                            <label class="flex justify-between text-sm mb-1"><span class="text-red-400 font-medium" data-i18n="vecX">X Axis (Red):</span> <span id="vec-x-val" class="text-slate-300 font-mono">2.0</span></label>
+                            <input type="range" id="vec-x" min="-4" max="4" step="0.1" value="2" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                        </div>
+                        <div>
+                            <label class="flex justify-between text-sm mb-1"><span class="text-green-400 font-medium" data-i18n="vecY">Y Axis (Green):</span> <span id="vec-y-val" class="text-slate-300 font-mono">3.0</span></label>
+                            <input type="range" id="vec-y" min="-4" max="4" step="0.1" value="3" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                        </div>
+                        <div>
+                            <label class="flex justify-between text-sm mb-1"><span class="text-blue-400 font-medium" data-i18n="vecZ">Z Axis (Blue):</span> <span id="vec-z-val" class="text-slate-300 font-mono">2.0</span></label>
+                            <input type="range" id="vec-z" min="-4" max="4" step="0.1" value="2" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <hr class="border-slate-800">
+
+        <!-- ส่วนที่ 3: เทนเซอร์ (Tensor) -->
+        <section id="tensor" class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+            <div class="space-y-6 order-2 lg:order-1">
+                <div class="inline-block px-3 py-1 bg-purple-500/20 text-purple-400 rounded-lg font-semibold text-sm">Rank 2 Tensor (Matrix)</div>
+                <h3 class="text-3xl font-bold" data-i18n="tensorTitle">Tensor: Multi-Directional</h3>
+                <p class="text-slate-300 leading-relaxed text-lg" data-i18n="tensorDef">
+                    A <strong>Tensor</strong> (Rank-2) is like a "Vector of Vectors". It describes relationships that happen in multiple directions simultaneously. Imagine squeezing a rubber ball; it squishes down (one direction) but also bulges out sideways (other directions). Tensors handle all this using a grid of numbers (a Matrix).
+                </p>
+
+                <div class="bg-purple-900/20 p-5 rounded-xl border border-purple-800/50">
+                    <h4 class="text-purple-400 font-semibold mb-3 flex items-center">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                        <span data-i18n="realWorldApp">Real-world Applications</span>
+                    </h4>
+                    <ul class="space-y-2 text-slate-300 text-sm list-disc list-inside" data-i18n="tensorApps">
+                        <li><strong>Engineering (Stress/Strain):</strong> Knowing exactly how a steel beam bends, twists, and stretches under the weight of a train.</li>
+                        <li><strong>Machine Learning (AI):</strong> "TensorFlow" processes images as grids of pixels with color channels (multi-dimensional).</li>
+                        <li><strong>General Relativity:</strong> Explaining how massive objects warp the fabric of 3D space and 1D time (Metric Tensor).</li>
+                    </ul>
+                </div>
+
+                <div class="glass-panel p-6 rounded-xl">
+                    <h4 class="font-semibold mb-2 text-slate-200" data-i18n="tensorSimTitle">Simulate Object Deformation (3x3 Matrix)</h4>
+                    <p class="text-xs text-slate-400 mb-4" data-i18n="tensorSimDesc">Adjust all 9 components. <strong>Diagonals (Txx, Tyy, Tzz)</strong> scale the object. <strong>Off-diagonals</strong> cause shear or twisting.</p>
+                    
+                    <!-- ส่วนปรับแต่ง Matrix แบบมีวงเล็บครอบให้สมจริง -->
+                    <div class="matrix-container">
+                        <div class="grid grid-cols-3 gap-x-6 gap-y-4">
+                            <!-- แถวที่ 1 -->
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1 text-center font-mono">Txx: <span id="v-txx" class="text-purple-400">1.0</span></label>
+                                <input type="range" id="t-xx" min="0.5" max="2.0" step="0.1" value="1.0" class="w-full h-1.5 thin-slider bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1 text-center font-mono">Txy: <span id="v-txy" class="text-purple-400">0.0</span></label>
+                                <input type="range" id="t-xy" min="-1.0" max="1.0" step="0.1" value="0.0" class="w-full h-1.5 thin-slider bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1 text-center font-mono">Txz: <span id="v-txz" class="text-purple-400">0.0</span></label>
+                                <input type="range" id="t-xz" min="-1.0" max="1.0" step="0.1" value="0.0" class="w-full h-1.5 thin-slider bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                            </div>
+                            <!-- แถวที่ 2 -->
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1 text-center font-mono">Tyx: <span id="v-tyx" class="text-purple-400">0.0</span></label>
+                                <input type="range" id="t-yx" min="-1.0" max="1.0" step="0.1" value="0.0" class="w-full h-1.5 thin-slider bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1 text-center font-mono">Tyy: <span id="v-tyy" class="text-purple-400">1.0</span></label>
+                                <input type="range" id="t-yy" min="0.5" max="2.0" step="0.1" value="1.0" class="w-full h-1.5 thin-slider bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1 text-center font-mono">Tyz: <span id="v-tyz" class="text-purple-400">0.0</span></label>
+                                <input type="range" id="t-yz" min="-1.0" max="1.0" step="0.1" value="0.0" class="w-full h-1.5 thin-slider bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                            </div>
+                            <!-- แถวที่ 3 -->
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1 text-center font-mono">Tzx: <span id="v-tzx" class="text-purple-400">0.0</span></label>
+                                <input type="range" id="t-zx" min="-1.0" max="1.0" step="0.1" value="0.0" class="w-full h-1.5 thin-slider bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1 text-center font-mono">Tzy: <span id="v-tzy" class="text-purple-400">0.0</span></label>
+                                <input type="range" id="t-zy" min="-1.0" max="1.0" step="0.1" value="0.0" class="w-full h-1.5 thin-slider bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1 text-center font-mono">Tzz: <span id="v-tzz" class="text-purple-400">1.0</span></label>
+                                <input type="range" id="t-zz" min="0.5" max="2.0" step="0.1" value="1.0" class="w-full h-1.5 thin-slider bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="order-1 lg:order-2">
+                <div id="canvas-tensor" class="canvas-container relative">
+                    <div class="canvas-overlay" data-i18n="overlayTensor">See how the cube responds to the Tensor Matrix</div>
+                </div>
+            </div>
+        </section>
+
+        <hr class="border-slate-800">
+
+        <!-- ส่วนที่ 4: เทนเซอร์อันดับสูง (Higher-Rank Tensors) อธิบายเพิ่มเติม -->
+        <section id="higher-tensors" class="max-w-4xl mx-auto space-y-8">
+            <div class="text-center space-y-4">
+                <div class="inline-block px-3 py-1 bg-pink-500/20 text-pink-400 rounded-lg font-semibold text-sm">Rank 3, 4, ... Tensors</div>
+                <h3 class="text-3xl font-bold" data-i18n="higherTitle">Beyond: Higher-Rank Tensors</h3>
+                <p class="text-slate-300 leading-relaxed text-lg" data-i18n="higherDef">
+                    Tensors don't stop at a 2D matrix (Rank-2). They can have any number of dimensions. If Rank-2 is a flat grid of numbers, Rank-3 is a 3D cube of numbers, and Rank-4 is a 4D hypercube of numbers. As physical systems get more complex, we need higher-rank tensors to describe them accurately.
+                </p>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+                <!-- Rank-3 Example -->
+                <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-lg relative overflow-hidden">
+                    <div class="absolute top-0 right-0 p-4 opacity-10 text-pink-400">
+                        <svg class="w-16 h-16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
+                    </div>
+                    <h4 class="text-pink-400 font-semibold mb-3 text-xl">Rank-3 Tensor</h4>
+                    <p class="text-slate-300 leading-relaxed" data-i18n="higherRank3">
+                        <strong>Example: Piezoelectric Tensor</strong><br>
+                        Used in materials science. It connects a mechanical stress (a Rank-2 tensor) to the resulting electric polarization field (a Rank-1 vector) when a crystal is squeezed. It is represented by a 3x3x3 array containing <strong>27 components</strong>.
+                    </p>
+                </div>
+                
+                <!-- Rank-4 Example -->
+                <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-lg relative overflow-hidden">
+                    <div class="absolute top-0 right-0 p-4 opacity-10 text-pink-400">
+                        <svg class="w-16 h-16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
+                    </div>
+                    <h4 class="text-pink-400 font-semibold mb-3 text-xl">Rank-4 Tensor</h4>
+                    <p class="text-slate-300 leading-relaxed" data-i18n="higherRank4">
+                        <strong>Example: Riemann Curvature Tensor</strong><br>
+                        The core mathematical engine of Einstein's General Relativity. It is used to describe the exact way 4-dimensional spacetime (3 space + 1 time dimension) curves and bends in the presence of mass and energy. It contains <strong>256 components</strong> (4x4x4x4).
+                    </p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ส่วนท้ายเว็บ (Footer) -->
+    <footer class="bg-slate-900 border-t border-slate-800 py-8 mt-12 text-center text-sm text-slate-500">
+        <p data-i18n="footerCredit">Credit: <a href="https://opensimlab.org" target="_blank" class="text-blue-400 hover:text-blue-300 transition">OpenSimLab.org</a> | Coded by: gemini</p>
+    </footer>
+
+    <!-- สคริปต์หลักสำหรับแปลภาษาและระบบ 3 มิติ -->
+    <script>
+        // ====================================================================
+        // ระบบพจนานุกรมเพื่อแปลภาษา (Localization Dictionary)
+        // ====================================================================
+        const translations = {
+            en: {
+                appTitle: "Math & Physics: Structure of Quantities",
+                introHeading: "Scalars, Vectors, and Tensors",
+                introDesc: "In science, we use different \"types of numbers\" to describe the world. They are actually part of the same family, just evolving from the simplest form to handle more complex situations.",
+                rank0: "Rank 0 = Scalar", rank1: "Rank 1 = Vector", rank2: "Rank 2 = Tensor",
+                
+                scalarTitle: "Scalar: Just an Amount",
+                scalarDef: "A <strong>Scalar</strong> is the simplest mathematical object. It only possesses <em>\"Magnitude\" (How much)</em>. You don't need to ask \"Which way?\", because direction doesn't apply.",
+                realWorldApp: "Real-world Applications",
+                scalarApps: "<li><strong>Money:</strong> Your bank balance is $500. It doesn't point in any direction.</li><li><strong>Temperature:</strong> The ambient room temperature (e.g. 25°C).</li><li><strong>Mass/Storage:</strong> A 10kg weight or 256 GB of capacity.</li>",
+                scalarSimTitle: "Experiment: Adjust the Amount",
+                scalarSimLabel: "Radius (r) / Magnitude:",
+                overlay3d: "Rotate 3D with Mouse/Touch",
+
+                vectorTitle: "Vector: Amount + Direction",
+                vectorDef: "A <strong>Vector</strong> upgrades the scalar by adding a <em>\"Direction\"</em> to the <em>\"Magnitude\"</em>. To pinpoint something in a 3D world, we need 3 coordinates (X, Y, and Z). It's commonly drawn as an arrow.",
+                vectorApps: "<li><strong>GPS Navigation:</strong> \"Drive 50 km/h (Magnitude) towards the North (Direction)\".</li><li><strong>Aviation & Forces:</strong> Wind speed blowing against an aircraft at a specific angle.</li><li><strong>Physics Engine:</strong> The velocity vector when you throw a ball in a video game.</li>",
+                vectorSimTitle: "Adjust Vector Components",
+                vecX: "X Axis (Red):", vecY: "Y Axis (Green):", vecZ: "Z Axis (Blue):",
+                overlayVector: "Rotate 3D to view the direction",
+
+                tensorTitle: "Tensor: Multi-Directional",
+                tensorDef: "A <strong>Tensor</strong> (Rank-2) describes linear relationships that happen in multiple directions simultaneously. Imagine applying force to a rubber ball; it squishes down (normal stress) but also bulges out sideways (shear stress). Tensors handle all dimensions using a matrix.",
+                tensorApps: "<li><strong>Engineering (Stress/Strain):</strong> Knowing exactly how a steel beam bends, twists, and stretches under heavy loads.</li><li><strong>Machine Learning (AI):</strong> \"TensorFlow\" processes multi-dimensional arrays, like grids of pixels with color channels.</li><li><strong>General Relativity:</strong> The metric tensor defines how space-time curves around mass.</li>",
+                tensorSimTitle: "Simulate Deformation (3x3 Matrix)",
+                tensorSimDesc: "Adjust the 9 elements. <strong>Diagonals (Txx, Tyy, Tzz)</strong> control scaling. <strong>Off-diagonals</strong> control shear and twisting.",
+                overlayTensor: "Observe the cube's response to the transformation matrix",
+                
+                higherTitle: "Beyond: Higher-Rank Tensors",
+                higherDef: "Tensors don't stop at a 2D matrix (Rank-2). They can have any number of dimensions. If Rank-2 is a flat grid of numbers, Rank-3 is a 3D cube of numbers, and Rank-4 is a 4D hypercube of numbers. As physical systems get more complex, we need higher-rank tensors to describe them accurately.",
+                higherRank3: "<strong>Example: Piezoelectric Tensor</strong><br>Used in materials science. It connects a mechanical stress (a Rank-2 tensor) to the resulting electric polarization field (a Rank-1 vector) when a crystal is squeezed. It is represented by a 3x3x3 array containing <strong>27 components</strong>.",
+                higherRank4: "<strong>Example: Riemann Curvature Tensor</strong><br>The core mathematical engine of Einstein's General Relativity. It is used to describe the exact way 4-dimensional spacetime (3 space + 1 time dimension) curves and bends in the presence of mass and energy. It contains <strong>256 components</strong> (4x4x4x4).",
+
+                footerCredit: "Credit: <a href='https://opensimlab.org' target='_blank' class='text-blue-400 hover:text-blue-300 transition'>OpenSimLab.org</a> | Coded by: gemini"
+            },
+            th: {
+                appTitle: "คณิตศาสตร์และฟิสิกส์: โครงสร้างของปริมาณ",
+                introHeading: "สเกลาร์, เวกเตอร์ และเทนเซอร์",
+                introDesc: "ในทางวิทยาศาสตร์ เราใช้ตัวเลขรูปแบบต่างๆ เพื่ออธิบายธรรมชาติรอบตัว สิ่งเหล่านี้ไม่ได้แยกขาดจากกัน แต่เป็นการพัฒนาจาก 'สิ่งที่เรียบง่ายที่สุด' ไปสู่การจัดการกับ 'สิ่งที่ซับซ้อนขึ้น'",
+                rank0: "Rank 0 = สเกลาร์", rank1: "Rank 1 = เวกเตอร์", rank2: "Rank 2 = เทนเซอร์",
+                
+                scalarTitle: "สเกลาร์ (Scalar): มีแค่ตัวเลขก็เข้าใจ",
+                scalarDef: "<strong>สเกลาร์</strong> คือปริมาณทางคณิตศาสตร์ที่ง่ายที่สุด บอกแค่ <em>\"ขนาด\" (มีปริมาณเท่าไหร่)</em> อย่างเดียวก็สมบูรณ์แล้ว ไม่จำเป็นต้องมีทิศทางมาเกี่ยวข้อง",
+                realWorldApp: "ตัวอย่างการนำไปใช้จริง",
+                scalarApps: "<li><strong>การเงิน:</strong> ยอดเงินในบัญชี 15,000 บาท (ไม่มีทิศทางว่าเงินหันไปทางไหน)</li><li><strong>อุณหภูมิ:</strong> วัดไข้อ่านค่าได้ 38 องศาเซลเซียส</li><li><strong>มวล/ความจุ:</strong> น้ำหนัก 10 กิโลกรัม หรือฮาร์ดดิสก์ 500 GB</li>",
+                scalarSimTitle: "ทดลอง: ปรับค่าขนาด (Magnitude)",
+                scalarSimLabel: "รัศมี (r) / ขนาด:",
+                overlay3d: "หมุน 3D ด้วยเมาส์/สัมผัส",
+
+                vectorTitle: "เวกเตอร์ (Vector): ตัวเลข + ทิศทาง",
+                vectorDef: "<strong>เวกเตอร์</strong> เก่งกว่าสเกลาร์ตรงที่นอกจากจะบอก <em>\"ขนาด\"</em> แล้ว ยังบอก <em>\"ทิศทาง\"</em> ด้วย ในโลก 3 มิติของเรา ต้องใช้ตัวเลขพิกัด 3 ตัว (แกน X, Y, Z) นิยมวาดเป็นรูปลูกศร",
+                vectorApps: "<li><strong>ระบบนำทาง GPS:</strong> \"ขับรถด้วยความเร็ว 50 กม./ชม. (ขนาด) มุ่งหน้าไปทางทิศเหนือ (ทิศทาง)\"</li><li><strong>การบินและแรง:</strong> การคำนวณความเร็วและทิศทางลมที่ปะทะกับปีกเครื่องบิน</li><li><strong>ฟิสิกส์ในเกม:</strong> ทิศทางและความแรงในการขว้างลูกบอลในวิดีโอเกม 3 มิติ</li>",
+                vectorSimTitle: "ทดลอง: ปรับองค์ประกอบเวกเตอร์",
+                vecX: "แกน X (สีแดง):", vecY: "แกน Y (สีเขียว):", vecZ: "แกน Z (สีน้ำเงิน):",
+                overlayVector: "หมุน 3D เพื่อดูทิศทางพิกัด",
+
+                tensorTitle: "เทนเซอร์ (Tensor): ซับซ้อนหลายทิศทาง",
+                tensorDef: "<strong>เทนเซอร์</strong> (อันดับ 2) อธิบายความสัมพันธ์เชิงเส้นที่เกิดขึ้นในหลายทิศทางพร้อมๆ กัน ลองนึกภาพการบีบลูกบอลยาง มันจะยุบลงในแนวที่เราบีบ (ความเค้นตั้งฉาก) แต่จะปลิ้นออกในแนวข้าง (ความเค้นเฉือน) เทนเซอร์ใช้ตารางตัวเลข (เมทริกซ์) จัดการเรื่องนี้",
+                tensorApps: "<li><strong>วิศวกรรม (ความเค้น/ความเครียด):</strong> วิเคราะห์ว่าเหล็กจะงอ บิด หรือยืดออกอย่างไรเมื่อรับน้ำหนักมหาศาล</li><li><strong>ปัญญาประดิษฐ์ (AI):</strong> โปรแกรม TensorFlow ประมวลผลรูปภาพซึ่งเป็นข้อมูลหลายมิติ (พิกัดพิกเซล + ช่องสี RGB)</li><li><strong>สัมพัทธภาพทั่วไป:</strong> Metric Tensor ใช้อธิบายความโค้งของกาลอวกาศเมื่อมีมวลขนาดใหญ่</li>",
+                tensorSimTitle: "ทดลอง: การเปลี่ยนแปลงรูปทรง (เมทริกซ์ 3x3)",
+                tensorSimDesc: "ปรับเมทริกซ์ทั้ง 9 ค่า <strong>แนวทแยงมุม (Txx, Tyy, Tzz)</strong> ควบคุมการยืด/หด <strong>ส่วนค่าอื่นๆ</strong> ควบคุมการบิดเบี้ยวหรือแรงเฉือน",
+                overlayTensor: "สังเกตการเปลี่ยนรูปทรงของลูกบาศก์ตามค่าเมทริกซ์",
+
+                higherTitle: "เหนือกว่านั้น: เทนเซอร์อันดับสูง (Higher-Rank Tensors)",
+                higherDef: "เทนเซอร์ไม่ได้จำกัดอยู่แค่ตารางแบบ 2 มิติ (Rank-2) แต่มันสามารถขยายมิติขึ้นไปได้เรื่อยๆ แบบไม่มีขีดจำกัด หากตารางแบบ Rank-2 คือตัวเลขบนกระดาษแบนๆ เทนเซอร์ Rank-3 ก็เปรียบเสมือน 'ลูกบาศก์ของตัวเลขแบบ 3 มิติ' และ Rank-4 ก็คือ 'กล่องตัวเลขใน 4 มิติ' เมื่อระบบทางวิศวกรรมและฟิสิกส์มีความซับซ้อนยิ่งขึ้น เราก็จำเป็นต้องใช้เทนเซอร์ในอันดับที่สูงขึ้นในการอธิบายปรากฏการณ์ต่างๆ",
+                higherRank3: "<strong>ตัวอย่าง: Piezoelectric Tensor (Rank-3)</strong><br>ใช้อธิบายในด้านวัสดุศาสตร์ มันคือสะพานเชื่อมโยงความสัมพันธ์ระหว่าง 'ความเค้นทางกล' ที่มากระทำต่อคริสตัล (ซึ่งเป็นเทนเซอร์ Rank-2) เข้ากับ 'สนามไฟฟ้า' ที่เกิดขึ้น (ซึ่งเป็นเวกเตอร์ Rank-1) ประกอบด้วยชุดตัวเลข 3x3x3 เท่ากับ <strong>27 องค์ประกอบ</strong>",
+                higherRank4: "<strong>ตัวอย่าง: Riemann Curvature Tensor (Rank-4)</strong><br>นี่คือหัวใจสำคัญทางคณิตศาสตร์ใน 'ทฤษฎีสัมพัทธภาพทั่วไป' ของไอน์สไตน์ ถูกนำมาใช้บรรยายอย่างละเอียดว่า 'กาลอวกาศ' แบบ 4 มิติ (พื้นที่ 3 + เวลา 1 มิติ) เกิดความโค้งงออย่างไรเมื่อมีมวลและพลังงานอยู่ เทนเซอร์ตัวนี้ประกอบไปด้วยตัวเลขมหาศาลถึง 4x4x4x4 หรือ <strong>256 องค์ประกอบ!</strong>",
+                
+                footerCredit: "เครดิต: <a href='https://opensimlab.org' target='_blank' class='text-blue-400 hover:text-blue-300 transition'>OpenSimLab.org</a> | ผู้เขียนโค๊ด: gemini"
+            }
+        };
+
+        // ฟังก์ชันอัปเดตภาษาของหน้าเว็บ
+        function setLanguage(lang) {
+            const elements = document.querySelectorAll('[data-i18n]');
+            elements.forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (translations[lang][key]) {
+                    el.innerHTML = translations[lang][key];
+                }
+            });
+
+            const btnEn = document.getElementById('btn-en');
+            const btnTh = document.getElementById('btn-th');
+
+            if (lang === 'en') {
+                btnEn.classList.add('lang-active', 'text-en-active');
+                btnEn.classList.remove('text-inactive');
+                btnTh.classList.remove('lang-active', 'text-th-active');
+                btnTh.classList.add('text-inactive');
+            } else {
+                btnTh.classList.add('lang-active', 'text-th-active');
+                btnTh.classList.remove('text-inactive');
+                btnEn.classList.remove('lang-active', 'text-en-active');
+                btnEn.classList.add('text-inactive');
+            }
+            
+            document.documentElement.lang = lang;
+        }
+
+        // ตั้งค่าเริ่มต้นเป็นภาษาอังกฤษ
+        setLanguage('en');
+
+        // ====================================================================
+        // ระบบ 3 มิติด้วย Three.js (Core 3D Logic)
+        // ====================================================================
+        
+        // ฟังก์ชัน Helper เพื่อสร้าง Scene พื้นฐาน ช่วยลดโค้ดซ้ำซ้อน
+        function createCommonScene(containerId) {
+            const container = document.getElementById(containerId);
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1e293b); // สีพื้นหลังให้เข้ากับ Tailwind slate-800
+            
+            // ตั้งค่ากล้อง Perspective
+            const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+            camera.position.set(4, 4, 6);
+
+            // ตัวเรนเดอร์ภาพ 3 มิติ (WebGL)
+            const renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            // ตัวเรนเดอร์ CSS2D เพื่อเอาไว้แสดง Label (ข้อความ HTML) ลอยทับ 3 มิติ
+            const labelRenderer = new THREE.CSS2DRenderer();
+            labelRenderer.setSize(container.clientWidth, container.clientHeight);
+            labelRenderer.domElement.style.position = 'absolute';
+            labelRenderer.domElement.style.top = '0px';
+            labelRenderer.domElement.style.pointerEvents = 'none'; // ให้เมาส์ทะลุไปจับ 3D ได้
+            container.appendChild(labelRenderer.domElement);
+
+            // ระบบหมุนกล้องด้วยเมาส์ (OrbitControls)
+            const controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+
+            // การจัดแสง
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(5, 10, 5);
+            scene.add(dirLight);
+
+            // ตารางอ้างอิงพื้นที่ (Grid)
+            const gridHelper = new THREE.GridHelper(10, 10, 0x475569, 0x334155);
+            scene.add(gridHelper);
+
+            return { scene, camera, renderer, labelRenderer, controls, container };
+        }
+
+        // ฟังก์ชันสร้างข้อความ Label ป้ายกำกับแกนต่างๆ แบบลอย
+        function createAxisLabel(text, position, color) {
+            const div = document.createElement('div');
+            div.className = 'axis-label';
+            div.textContent = text;
+            div.style.color = color;
+            const label = new THREE.CSS2DObject(div);
+            label.position.copy(position);
+            return label;
+        }
+
+        // ====================================================================
+        // 1. Scalar Scene (แบบจำลองสเกลาร์)
+        // แสดงการเปลี่ยนแปลง "ขนาด" (Magnitude) โดยใช้รัศมีทรงกลม (r)
+        // ====================================================================
+        const scalarSetup = createCommonScene('canvas-scalar');
+        scalarSetup.camera.position.set(0, 3, 5);
+        
+        // สร้างทรงกลมแบบโปร่งแสง
+        const scalarGeometry = new THREE.SphereGeometry(1, 32, 32);
+        const scalarMaterial = new THREE.MeshPhongMaterial({ 
+            color: 0x60a5fa, emissive: 0x1e3a8a, shininess: 50,
+            transparent: true, opacity: 0.35 
+        });
+        const scalarMesh = new THREE.Mesh(scalarGeometry, scalarMaterial);
+        scalarMesh.position.y = 1; // ยกให้อยู่บนกริด
+        scalarSetup.scene.add(scalarMesh);
+
+        // สร้างจุดกึ่งกลาง (Center point) สีขาว
+        const scalarCenterGeo = new THREE.SphereGeometry(0.05, 16, 16);
+        const scalarCenterMat = new THREE.MeshBasicMaterial({color: 0xffffff});
+        const scalarCenter = new THREE.Mesh(scalarCenterGeo, scalarCenterMat);
+        scalarCenter.position.y = 1;
+        scalarSetup.scene.add(scalarCenter);
+
+        // สร้างเส้นประแสดงรัศมี (r)
+        const rMaterial = new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.1, gapSize: 0.05 });
+        const rGeometry = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(0, 1, 0), // จุดศูนย์กลาง
+            new THREE.Vector3(1, 1, 0)  // จุดขอบที่ r=1
+        ]);
+        const rLine = new THREE.Line(rGeometry, rMaterial);
+        rLine.computeLineDistances(); // จำเป็นสำหรับการแสดงเส้นประ
+        scalarSetup.scene.add(rLine);
+
+        // Label แสดงค่ารัศมีลอยๆ
+        const scalarDiv = document.createElement('div');
+        scalarDiv.className = 'value-label';
+        scalarDiv.textContent = 'r = 1.00';
+        const scalarLabel = new THREE.CSS2DObject(scalarDiv);
+        scalarLabel.position.set(0.5, 1.2, 0); // วางไว้เหนือเส้นรัศมีกึ่งกลางพอดี
+        scalarSetup.scene.add(scalarLabel);
+
+        const scalarSlider = document.getElementById('scalar-slider');
+        const scalarValSpan = document.getElementById('scalar-val');
+
+        // ตรวจจับการเลื่อน Slider สเกลาร์
+        scalarSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            scalarValSpan.innerText = val.toFixed(2);
+            
+            // 1. เปลี่ยนขนาดทรงกลม
+            scalarMesh.scale.set(val, val, val);
+            
+            // 2. อัปเดตความยาวเส้นประรัศมี
+            rGeometry.setFromPoints([
+                new THREE.Vector3(0, 1, 0),
+                new THREE.Vector3(val, 1, 0)
+            ]);
+            rLine.computeLineDistances();
+            
+            // 3. อัปเดตข้อความบนป้าย Label 3D
+            scalarDiv.textContent = `r = ${val.toFixed(2)}`;
+            scalarLabel.position.set(val / 2, 1.2, 0); 
+            
+            // 4. เปลี่ยนสีตามขนาด (ค่าน้อย = น้ำเงิน, ค่ามาก = แดง)
+            const colorRatio = (val - 0.5) / 2.5;
+            const startColor = new THREE.Color(0x60a5fa);
+            const endColor = new THREE.Color(0xfca5a5);
+            scalarMaterial.color.lerpColors(startColor, endColor, colorRatio);
+            scalarMaterial.emissive.lerpColors(new THREE.Color(0x1e3a8a), new THREE.Color(0x7f1d1d), colorRatio);
+        });
+
+        // ====================================================================
+        // 2. Vector Scene (แบบจำลองเวกเตอร์)
+        // แสดงลูกศร 3 มิติ และเส้น Projection ลงบนระนาบ x, y, z
+        // ====================================================================
+        const vectorSetup = createCommonScene('canvas-vector');
+        const axesHelper = new THREE.AxesHelper(3); // เส้นแกน XYZ พื้นฐาน
+        vectorSetup.scene.add(axesHelper);
+
+        // ป้ายกำกับแกน X, Y, Z
+        vectorSetup.scene.add(createAxisLabel('X', new THREE.Vector3(3.2, 0, 0), '#ef4444'));
+        vectorSetup.scene.add(createAxisLabel('Y', new THREE.Vector3(0, 3.2, 0), '#22c55e'));
+        vectorSetup.scene.add(createAxisLabel('Z', new THREE.Vector3(0, 0, 3.2), '#3b82f6'));
+
+        // จุด Origin (0,0,0)
+        vectorSetup.scene.add(new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 16), new THREE.MeshBasicMaterial({color: 0xffffff})));
+
+        const origin = new THREE.Vector3(0, 0, 0);
+        let targetVector = new THREE.Vector3(2, 3, 2);
+        let arrowLength = targetVector.length();
+        let arrowDir = targetVector.clone().normalize();
+        
+        // ตัวช่วยวาดลูกศร
+        let vectorArrow = new THREE.ArrowHelper(arrowDir, origin, arrowLength, 0x14b8a6, 0.4, 0.2);
+        vectorSetup.scene.add(vectorArrow);
+
+        // เส้นประสำหรับสร้างกล่อง Projection (อ้างอิงพิกัด)
+        const projDashMat = new THREE.LineDashedMaterial({ color: 0x94a3b8, dashSize: 0.1, gapSize: 0.1 });
+        const projGeo = new THREE.BufferGeometry();
+        const projLines = new THREE.LineSegments(projGeo, projDashMat);
+        vectorSetup.scene.add(projLines);
+
+        // ป้ายแสดงค่าพิกัดปลายลูกศร
+        const vecDiv = document.createElement('div');
+        vecDiv.className = 'value-label';
+        vecDiv.textContent = `v = [2.0, 3.0, 2.0]`;
+        const vecLabel = new THREE.CSS2DObject(vecDiv);
+        vecLabel.position.copy(targetVector).add(new THREE.Vector3(0, 0.3, 0));
+        vectorSetup.scene.add(vecLabel);
+
+        // ดึง DOM Elements
+        const vecInputs = ['x', 'y', 'z'].map(axis => document.getElementById(`vec-${axis}`));
+        const vecVals = ['x', 'y', 'z'].map(axis => document.getElementById(`vec-${axis}-val`));
+
+        // ฟังก์ชันคำนวณและวาดเวกเตอร์ใหม่เมื่อลาก Slider
+        function updateVector() {
+            const [x, y, z] = vecInputs.map(input => parseFloat(input.value));
+            
+            // อัปเดตข้อความใน UI HTML
+            vecVals.forEach((val, i) => val.innerText = [x, y, z][i].toFixed(1));
+
+            // ตั้งค่าจุดปลายทางใหม่
+            targetVector.set(x, y, z);
+            arrowLength = targetVector.length();
+            
+            // --- การคำนวณเส้นประ (Projection Lines) เพื่อตีกรอบกล่อง ---
+            const p = new THREE.Vector3(x, y, z);
+            const pXZ = new THREE.Vector3(x, 0, z); // จุดตกกระทบบนพื้น XZ
+            const pX = new THREE.Vector3(x, 0, 0);
+            const pY = new THREE.Vector3(0, y, 0);
+            const pZ = new THREE.Vector3(0, 0, z);
+            
+            // ประกอบชิ้นส่วนเส้นตรงเป็นคู่ๆ (จุดเริ่ม -> จุดจบ)
+            const projPoints = [
+                pX.x, pX.y, pX.z,     pXZ.x, pXZ.y, pXZ.z, // ลากขนาน Z บนพื้น
+                pZ.x, pZ.y, pZ.z,     pXZ.x, pXZ.y, pXZ.z, // ลากขนาน X บนพื้น
+                pXZ.x, pXZ.y, pXZ.z,  p.x, p.y, p.z,       // ลากเสาตั้งฉากจากพื้นขึ้นไปหาปลายลูกศร
+                pY.x, pY.y, pY.z,     p.x, p.y, p.z        // ลากจากแกน Y ไปหาปลายลูกศร
+            ];
+            // อัปเดต BufferGeometry เพื่อวาดเส้นใหม่
+            projGeo.setAttribute('position', new THREE.Float32BufferAttribute(projPoints, 3));
+            projLines.computeLineDistances(); // สำคัญมาก เพื่อให้ dashSize ทำงาน
+
+            // อัปเดตป้าย Label แบบ 3 มิติ
+            vecDiv.textContent = `v = [${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}]`;
+            vecLabel.position.copy(targetVector).add(new THREE.Vector3(0, 0.4, 0));
+
+            // ซ่อนลูกศรหากความยาวเป็น 0
+            if (arrowLength === 0) {
+                vectorArrow.visible = false; vecLabel.visible = false; projLines.visible = false;
+            } else {
+                vectorArrow.visible = true; vecLabel.visible = true; projLines.visible = true;
+                arrowDir.copy(targetVector).normalize();
+                vectorArrow.setDirection(arrowDir);
+                vectorArrow.setLength(arrowLength, Math.min(0.4, arrowLength * 0.2), Math.min(0.2, arrowLength * 0.1));
+            }
+        }
+        
+        // วาดตอนเริ่มต้น
+        updateVector();
+        vecInputs.forEach(input => input.addEventListener('input', updateVector));
+
+        // ====================================================================
+        // 3. Tensor Scene (แบบจำลองเทนเซอร์)
+        // แสดงการประยุกต์ใช้ 3x3 Matrix แปลงสภาพเรขาคณิตของวัตถุลูกบาศก์
+        // ====================================================================
+        const tensorSetup = createCommonScene('canvas-tensor');
+        tensorSetup.camera.position.set(3, 3, 5);
+        tensorSetup.scene.add(new THREE.AxesHelper(2));
+
+        // ป้ายกำกับแกน
+        tensorSetup.scene.add(createAxisLabel('X', new THREE.Vector3(2.2, 0, 0), '#ef4444'));
+        tensorSetup.scene.add(createAxisLabel('Y', new THREE.Vector3(0, 2.2, 0), '#22c55e'));
+        tensorSetup.scene.add(createAxisLabel('Z', new THREE.Vector3(0, 0, 2.2), '#3b82f6'));
+
+        // สร้างกล่องลูกบาศก์ขนาด 2x2x2
+        const tensorGeo = new THREE.BoxGeometry(2, 2, 2);
+        // สำคัญ: ต้องก๊อปปี้ตำแหน่งจุดยอดเริ่มต้นเก็บไว้ เพื่อคำนวณใหม่ทุกครั้ง
+        const originalPositions = tensorGeo.attributes.position.clone();
+        
+        const tensorMat = new THREE.MeshPhongMaterial({ 
+            color: 0xa855f7, transparent: true, opacity: 0.5, side: THREE.DoubleSide
+        });
+        const tensorWireMat = new THREE.MeshBasicMaterial({
+            color: 0xd8b4fe, wireframe: true // โครงลวดสีม่วงอ่อนเพื่อให้เห็นเหลี่ยมชัดๆ
+        });
+
+        const tensorCube = new THREE.Mesh(tensorGeo, tensorMat);
+        const tensorWire = new THREE.Mesh(tensorGeo, tensorWireMat);
+        tensorCube.add(tensorWire);
+        tensorCube.position.y = 1; // ให้กล่องนั่งอยู่บนกริดพอดี
+        tensorSetup.scene.add(tensorCube);
+
+        // ดึง Sliders ทั้ง 9 ตัว
+        const ids = ['t-xx', 't-xy', 't-xz', 't-yx', 't-yy', 't-yz', 't-zx', 't-zy', 't-zz'];
+        const sliders = {};
+        const labels = {};
+        
+        ids.forEach(id => {
+            sliders[id] = document.getElementById(id);
+            labels[id] = document.getElementById('v-' + id.replace('-', ''));
+            sliders[id].addEventListener('input', updateTensorDeformation);
+        });
+
+        // คำนวณเมื่อมีตัวเลขเทนเซอร์เปลี่ยน
+        function updateTensorDeformation() {
+            // อ่านค่าทั้ง 9 ตำแหน่งจาก Sliders
+            const m11 = parseFloat(sliders['t-xx'].value);
+            const m12 = parseFloat(sliders['t-xy'].value);
+            const m13 = parseFloat(sliders['t-xz'].value);
+            const m21 = parseFloat(sliders['t-yx'].value);
+            const m22 = parseFloat(sliders['t-yy'].value);
+            const m23 = parseFloat(sliders['t-yz'].value);
+            const m31 = parseFloat(sliders['t-zx'].value);
+            const m32 = parseFloat(sliders['t-zy'].value);
+            const m33 = parseFloat(sliders['t-zz'].value);
+            
+            // อัปเดตข้อความใน UI HTML
+            labels['t-xx'].innerText = m11.toFixed(1);
+            labels['t-xy'].innerText = m12.toFixed(1);
+            labels['t-xz'].innerText = m13.toFixed(1);
+            labels['t-yx'].innerText = m21.toFixed(1);
+            labels['t-yy'].innerText = m22.toFixed(1);
+            labels['t-yz'].innerText = m23.toFixed(1);
+            labels['t-zx'].innerText = m31.toFixed(1);
+            labels['t-zy'].innerText = m32.toFixed(1);
+            labels['t-zz'].innerText = m33.toFixed(1);
+
+            // สร้าง Matrix4 ของ Three.js จากเทนเซอร์ขนาด 3x3 
+            // หมายเหตุ: Three.js ใช้ระบบ Row-Major Order ในฟังก์ชัน set()
+            const matrix = new THREE.Matrix4();
+            matrix.set(
+                m11, m12, m13, 0,
+                m21, m22, m23, 0,
+                m31, m32, m33, 0,
+                0,   0,   0,   1
+            );
+
+            // หลักการฟิสิกส์: รูปร่างใหม่ = เมทริกซ์ * รูปร่างเก่า (พิกัดจุดยอด)
+            const positions = tensorGeo.attributes.position;
+            const originalArray = originalPositions.array;
+            
+            const v = new THREE.Vector3();
+            for (let i = 0; i < positions.count; i++) {
+                v.fromArray(originalArray, i * 3); // ดึงพิกัด (x, y, z) ออริจินัลทีละจุด
+                v.applyMatrix4(matrix); // ทำการคูณจุดนั้นด้วยเมทริกซ์เทนเซอร์ (Linear Transformation)
+                positions.setXYZ(i, v.x, v.y, v.z); // เซฟพิกัดใหม่กลับไป
+            }
+            
+            // บอกให้การ์ดจอรู้ว่ามีการแก้ไขรูปทรง (Vertices) แล้ว
+            positions.needsUpdate = true;
+            // คำนวณ Normals ใหม่ เพื่อให้แสงเงาตกกระทบถูกต้องตามทรงที่บิดเบี้ยว
+            tensorGeo.computeVertexNormals();
+        }
+
+        // ====================================================================
+        // Animation Loop ประมวลผลและวาดหน้าจอ (Render Loop)
+        // ====================================================================
+        function animate() {
+            requestAnimationFrame(animate); // สั่งเรียกใช้ตัวมันเองซ้ำๆ เพื่อให้ภาพเคลื่อนไหว
+            
+            // อัปเดตการควบคุมกล้องให้สมูท (Damping)
+            scalarSetup.controls.update();
+            vectorSetup.controls.update();
+            tensorSetup.controls.update();
+
+            // เรนเดอร์ 3D WebGL
+            scalarSetup.renderer.render(scalarSetup.scene, scalarSetup.camera);
+            vectorSetup.renderer.render(vectorSetup.scene, vectorSetup.camera);
+            tensorSetup.renderer.render(tensorSetup.scene, tensorSetup.camera);
+
+            // เรนเดอร์ข้อความ 2D CSS Labels ที่ซ้อนอยู่ด้านบน
+            scalarSetup.labelRenderer.render(scalarSetup.scene, scalarSetup.camera);
+            vectorSetup.labelRenderer.render(vectorSetup.scene, vectorSetup.camera);
+            tensorSetup.labelRenderer.render(tensorSetup.scene, tensorSetup.camera);
+        }
+
+        // ทำให้ Canvas ยืดหยุ่นพอดีเมื่อมีการย่อขยายหน้าจอ (Responsive)
+        window.addEventListener('resize', () => {
+            const setups = [scalarSetup, vectorSetup, tensorSetup];
+            setups.forEach(setup => {
+                const width = setup.container.clientWidth;
+                const height = setup.container.clientHeight;
+                
+                setup.renderer.setSize(width, height);
+                setup.labelRenderer.setSize(width, height); 
+                
+                setup.camera.aspect = width / height;
+                setup.camera.updateProjectionMatrix();
+            });
+        });
+
+        // เริ่มลูปแอนิเมชันเมื่อโหลดหน้าเว็บเสร็จ
+        window.onload = function() {
+            animate();
+        };
+    </script>
+</body>
+</html>
